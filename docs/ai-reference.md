@@ -143,9 +143,10 @@ depends on WHERE you read (changed in 3.0):
 
 - **Rows inside a result set** (position 1+): echoes
   `Warning: keyname is undefined in file.php:LINE` and triggers
-  `E_USER_WARNING` (caller's file:line, key HTML-encoded, plus a
-  wrap-methods-in-braces hint when the key matches a method name). Row keys
-  are column names, so a miss is treated as a typo.
+  `E_USER_WARNING` (caller's file:line, plus a wrap-methods-in-braces hint
+  when the key matches a method name). The echoed copy HTML-encodes the key;
+  the `E_USER_WARNING` message is plain text. Row keys are column names, so
+  a miss is treated as a typo.
 - **Everywhere else** (top-level collections, `indexBy()`/`column()` lookup
   maps, standalone arrays, empty collections): silent. A miss is a normal
   no-match, so fallbacks chain cleanly: `$authorById->{$id}->or('Unknown')`.
@@ -273,15 +274,17 @@ Sorting above.
 
 Fire when the COLLECTION IS EMPTY (no rows/elements; contrast SmartString's
 field guards, which fire on missing values). Non-empty: return `$this`
-unchanged, so they chain inline. `$text` is HTML-encoded automatically
-(messages often interpolate user input), except that `or404()` passes it to
-a `set404Handler()` handler unencoded.
+unchanged, so they chain inline. The text `or404()` and `orDie()` print is
+HTML-encoded (messages often interpolate user input), except that `or404()`
+passes it to a `set404Handler()` handler unencoded. An `orThrow()` message
+is `$text` unchanged, plain text like any exception message: encode it at
+output.
 
 | Method                                                             | On empty                                                                                                                                 |
 |--------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
 | `or404(string\|SmartString\|SmartNull\|null $text = null): static` | HTTP 404 + minimal HTML page (or the `set404Handler()` page) + `exit(1)`. Default text "The requested URL was not found on this server." |
 | `orDie(string $text): static`                                      | Echo encoded text + `exit(1)`                                                                                                            |
-| `orThrow(string $text): static`                                    | `throw new RuntimeException($encodedText)`                                                                                               |
+| `orThrow(string $text): static`                                    | `throw new RuntimeException($text)`, `$text` unchanged (plain text, encode at output)                                                    |
 | `orRedirect(string $url): static`                                  | 302 + `Location: $url` + `exit`. Checks `headers_sent()` immediately (throws even when non-empty)                                        |
 
 ```php
@@ -343,14 +346,20 @@ in a browser use `debug()`.
 
 ## Errors and Exceptions
 
+Exception, warning and deprecation messages are plain text: keys, field
+names, method names and `orThrow()` text appear as given. Encode a message
+before printing it into HTML: `echo htmlspecialchars($e->getMessage());`.
+SmartArray encodes what it prints itself: the key in echoed warnings and
+`'notify'` notices, and the `orDie()`/`or404()` text.
+
 - **InvalidArgumentException**: unsupported value types in constructor or
   writes (objects/resources), flat/nested shape mismatches (`sort()` on
   nested, `where()` on flat), `SORT_ASC`/`SORT_DESC` passed to
   `sort()`/`sortBy()`, `getRawValue()` on unsupported objects, invalid
   `load()` field names.
-- **RuntimeException**: `orThrow()` (message HTML-encoded), `orRedirect()`
-  with headers already sent, writes to `SmartNull`, `load()` without a
-  handler or called on a record set.
+- **RuntimeException**: `orThrow()` (message is `$text` unchanged),
+  `orRedirect()` with headers already sent, writes to `SmartNull`, `load()`
+  without a handler or called on a record set.
 - **Error** (PHP native): undefined method calls (caller's file:line, plus
   a did-you-mean suggestion when the name matches a known old method,
   otherwise a docs pointer); `load()` handler returning anything but
@@ -393,9 +402,10 @@ signal. When reading old code, translate:
 
 How the deprecated array syntax is reported is configurable via
 `SmartArrayBase::$onOffsetAccess`: `'notify'` (default) echoes a notice into
-the page and passes it to your error handler, `'log'` passes it to your error
-handler only (for legacy sites mid-migration), `'throw'` throws a
-RuntimeException (strict mode for new installs).
+the page (key HTML-encoded) and passes it to your error handler (plain
+text), `'log'` passes it to your error handler only (for legacy sites
+mid-migration), `'throw'` throws a RuntimeException (strict mode for new
+installs).
 
 ## Gotchas Quick Reference
 

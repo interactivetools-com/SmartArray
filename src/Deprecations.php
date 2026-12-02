@@ -428,21 +428,20 @@ trait Deprecations
     private function deprecatedWhereArraySyntax(array $field): static
     {
         $conditions = array_map([self::class, 'getRawValue'], $field);
-        $h          = self::h(...); // SECURITY: keys and values are data - handlers often echo exception and deprecation messages into pages
         foreach ($conditions as $key => $listValue) {
             if (is_int($key)) { // a list like where(['featured']) has no field names to match on
-                $hint = is_string($listValue) ? " Did you mean ->where('{$h($listValue)}') to match rows where `{$h($listValue)}` is non-empty?" : "";
+                $hint = is_string($listValue) ? " Did you mean ->where('$listValue') to match rows where `$listValue` is non-empty?" : "";
                 throw new InvalidArgumentException("where(): the array form takes ['field' => value] pairs, list given.$hint");
             }
         }
         $formatValue = fn($v) => match (true) {
-            is_string($v) => "'{$h($v)}'",
+            is_string($v) => "'$v'",
             is_bool($v)   => $v ? 'true' : 'false',
             $v === null   => 'null',
             is_scalar($v) => (string) $v,  // int/float
             default       => '[...]',      // arrays never match anything, but don't warn while nagging
         };
-        $whereCalls = array_map(fn($k, $v) => "->where('{$h($k)}', {$formatValue($v)})", array_keys($conditions), $conditions);
+        $whereCalls = array_map(fn($k, $v) => "->where('$k', {$formatValue($v)})", array_keys($conditions), $conditions);
         self::logDeprecation("Replace ->where([...]) with " . implode('', $whereCalls));
 
         $result = $this;
@@ -579,18 +578,43 @@ trait Deprecations
      */
     public static function triggerArrayAccessDeprecation(mixed $key, string $operation = 'get'): void
     {
-        // SECURITY: the key can be user input (e.g. $arr[$_GET['sort']]) and 'notify' mode echoes
-        // the message into the page, so encode it. $key is display-only from here on; the actual
-        // data access already happened with the original key. Unwrap Smart* offsets so they
-        // display like plain keys; everything else (Stringables, arrays) was never a valid
-        // offset, so throw before any of it can reach the page.
+        // $key is display-only from here on; the actual data access already happened with the
+        // original key. Unwrap Smart* offsets so they display like plain keys; everything else
+        // (Stringables, arrays) was never a valid offset, so throw before any of it can reach the page.
         $key = self::getRawValue($key); // throws on unsupported objects
         if (!is_scalar($key) && $key !== null) {
             throw new InvalidArgumentException("Unsupported array offset type: " . get_debug_type($key));
         }
-        if (is_string($key)) {
-            $key = self::h($key);
-        }
+
+        $caller  = self::getExternalCaller();
+        $message = self::getArrayAccessMessage($key, $operation, $caller);
+
+        // Dispatch per $onOffsetAccess mode. 'throw' and invalid values exit via exception;
+        // 'notify' prints then falls through to trigger_error; 'log' is trigger_error only.
+        // SECURITY: the key can be user input (e.g. $arr[$_GET['sort']]), so the copy 'notify'
+        // prints into the page has the key HTML-encoded. Don't remove.
+        match (SmartArrayBase::$onOffsetAccess) {
+            'log'    => null,
+            'notify' => print "\nDeprecated: " . self::getArrayAccessMessage(is_string($key) ? self::h($key) : $key, $operation, $caller) . "\n",
+            'throw'  => throw new RuntimeException($message),
+            default  => throw new InvalidArgumentException(
+                "Invalid SmartArrayBase::\$onOffsetAccess value: '" . SmartArrayBase::$onOffsetAccess . "'. Expected 'log', 'notify', or 'throw'.",
+            ),
+        };
+
+        @trigger_error($message, E_USER_DEPRECATED);
+    }
+
+    /**
+     * Returns the text of the array access deprecation notice, built around the key text it's
+     * given: the key as is for the plain-text message, HTML-encoded for the copy 'notify' prints.
+     *
+     *     self::getArrayAccessMessage('users.id', 'get', $caller); // "Replace ['users.id'] with ->{'users.id'} in page.php:12."
+     *
+     * @param array{file: string, line: int|string, function: string, method: string} $caller From getExternalCaller()
+     */
+    private static function getArrayAccessMessage(string|int|float|bool|null $key, string $operation, array $caller): string
+    {
         $keyStr          = is_string($key) ? "'$key'" : (string) $key;
         $isValidPropName = is_string($key) && preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $key);
 
@@ -613,21 +637,7 @@ trait Deprecations
             },
         };
 
-        $caller  = self::getExternalCaller();
-        $message = "Replace [$keyStr] with $suggestion in {$caller['file']}:{$caller['line']}.";
-
-        // Dispatch per $onOffsetAccess mode. 'throw' and invalid values exit via exception;
-        // 'notify' prints then falls through to trigger_error; 'log' is trigger_error only.
-        match (SmartArrayBase::$onOffsetAccess) {
-            'log'    => null,
-            'notify' => print "\nDeprecated: $message\n",
-            'throw'  => throw new RuntimeException($message),
-            default  => throw new InvalidArgumentException(
-                "Invalid SmartArrayBase::\$onOffsetAccess value: '" . SmartArrayBase::$onOffsetAccess . "'. Expected 'log', 'notify', or 'throw'.",
-            ),
-        };
-
-        @trigger_error($message, E_USER_DEPRECATED);
+        return "Replace [$keyStr] with $suggestion in {$caller['file']}:{$caller['line']}.";
     }
 
     //endregion
@@ -654,7 +664,6 @@ trait Deprecations
         // PHP Default Error: Fatal error: Uncaught Error: Call to undefined method class::method() in /path/file.php:123
         $suggestion = self::didYouMean($method) ?? "see the SmartArray docs for available methods.";
         $className  = self::stripNamespace(static::class);
-        $method     = self::h($method); // SECURITY: encode the caller-supplied name - handlers often echo exception messages into pages
         throw new Error("Call to undefined method $className->$method(), $suggestion\n" . self::occurredInFile());
     }
 
@@ -665,7 +674,6 @@ trait Deprecations
     {
         // PHP Default Error: Fatal error: Uncaught Error: Call to undefined method class::method() in /path/file.php:123
         $className = self::stripNamespace(static::class);
-        $method    = self::h($method); // SECURITY: encode the caller-supplied name - handlers often echo exception messages into pages
         throw new Error("Call to undefined method $className::$method(), see the SmartArray docs for available methods.\n" . self::occurredInFile());
     }
 

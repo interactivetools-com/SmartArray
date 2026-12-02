@@ -499,18 +499,15 @@ class ConversionTest extends SmartArrayTestCase
     }
 
     #[DataProvider('modeProvider')]
-    public function testJsonSerializeCollisionMessageEncodesTheKey(string $class): void
+    public function testJsonSerializeCollisionMessageNamesTheKey(string $class): void
     {
-        // Keys are data, and exception handlers often echo messages into a page
+        // The message is plain text: the key as it is after the substitution
         $sa = $class::new(["<b>\xE9" => 1, "<b>\xC0" => 2]);
 
-        try {
-            $sa->jsonSerialize();
-            $this->fail('Expected RuntimeException for colliding keys');
-        } catch (RuntimeException $e) {
-            $this->assertStringContainsString('&lt;b&gt;', $e->getMessage(), 'markup in the key must be encoded');
-            $this->assertStringNotContainsString('<b>', $e->getMessage());
-        }
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("jsonSerialize(): key `<b>\u{FFFD}` appears twice");
+
+        $sa->jsonSerialize();
     }
 
     //endregion

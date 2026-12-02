@@ -137,8 +137,10 @@ echo "<h1>$article->title</h1>";  // with ?num=7 this prints: <h1>Fall Fair Sept
 | `orThrow($text)`   | Throws `RuntimeException` with `$text`                                                               |
 | `orRedirect($url)` | Sends a 302 redirect to `$url` and stops                                                             |
 
-Messages HTML-encode automatically, so interpolating user input into them is
-safe: `->orDie("No results for '$keyword'")`.
+The text `or404()` and `orDie()` print is HTML-encoded, so interpolating user
+input into it is safe: `->orDie("No results for '$keyword'")`. An `orThrow()`
+message is plain text, like any exception message, so encode it where you
+print it: `echo htmlspecialchars($e->getMessage());`.
 
 `or404()` prints a plain built-in page. To show your site's own 404 page
 instead, set a handler once in your init file:

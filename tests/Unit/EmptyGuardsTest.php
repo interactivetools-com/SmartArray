@@ -152,28 +152,28 @@ class EmptyGuardsTest extends SmartArrayTestCase
     //region orThrow()
 
     /**
-     * @return array<string, array{class-string<SmartArrayBase>, string, string}>
+     * @return array<string, array{class-string<SmartArrayBase>, string}>
      */
     public static function modeAndMessageProvider(): array
     {
         $messages = [
-            'plain'        => ['No results found', 'No results found'],
-            'html special' => ["No results for \"<b>O'Brien</b>\" & co", 'No results for &quot;&lt;b&gt;O&apos;Brien&lt;/b&gt;&quot; &amp; co'],
-            'invalid utf8' => ["caf\xE9", "caf\u{FFFD}"],  // ENT_SUBSTITUTE replaces undecodable bytes
-            'empty string' => ['', ''],
+            'plain'        => 'No results found',
+            'html special' => "No results for \"<b>O'Brien</b>\" & co",
+            'invalid utf8' => "caf\xE9",
+            'empty string' => '',
         ];
 
         $cases = [];
         foreach (self::modeProvider() as $mode => [$class]) {
-            foreach ($messages as $label => [$text, $expected]) {
-                $cases["$mode: $label"] = [$class, $text, $expected];
+            foreach ($messages as $label => $text) {
+                $cases["$mode: $label"] = [$class, $text];
             }
         }
         return $cases;
     }
 
     #[DataProvider('modeAndMessageProvider')]
-    public function testOrThrowThrowsRuntimeExceptionWithEncodedMessage(string $class, string $text, string $expectedMessage): void
+    public function testOrThrowThrowsRuntimeExceptionWithTheTextAsIs(string $class, string $text): void
     {
         $sa = $class::new([]);
 
@@ -188,7 +188,7 @@ class EmptyGuardsTest extends SmartArrayTestCase
 
         $this->assertNotNull($caught, 'orThrow() on an empty array should throw');
         $this->assertSame(RuntimeException::class, $caught::class, 'the contract is RuntimeException itself, not a subclass');
-        $this->assertSame($expectedMessage, $caught->getMessage());
+        $this->assertSame($text, $caught->getMessage(), 'plain text; whatever prints it encodes it');
         $this->assertSame('', $output, 'orThrow() should print nothing');
     }
 

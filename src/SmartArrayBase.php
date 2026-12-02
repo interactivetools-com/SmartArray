@@ -453,8 +453,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
         }
 
         // Throw an exception for unsupported types or anything else
-        $h = self::h(...); // SECURITY: keys are data - handlers often echo exception messages into pages
-        throw new InvalidArgumentException("SmartArray doesn't support " . get_debug_type($value) . " values. Key {$h($key)}");
+        throw new InvalidArgumentException("SmartArray doesn't support " . get_debug_type($value) . " values. Key $key");
     }
 
     /**
@@ -977,8 +976,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
         foreach ($rows as $row) {
             $key = $row[$field] ?? '';
             if (is_float($key)) {
-                $h = self::h(...); // SECURITY: field names are data - handlers often echo exception messages into pages
-                throw new InvalidArgumentException("indexBy(): `{$h($field)}` has float values, convert them to strings first");
+                throw new InvalidArgumentException("indexBy(): `$field` has float values, convert them to strings first");
             }
             $values[$key] = $row; // PHP keys natively: bools as 1/0, numeric strings as ints
         }
@@ -1032,8 +1030,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
         foreach ($rows as $row) {
             $key = $row[$field] ?? '';
             if (is_float($key)) {
-                $h = self::h(...); // SECURITY: field names are data - handlers often echo exception messages into pages
-                throw new InvalidArgumentException("groupBy(): `{$h($field)}` has float values, convert them to strings first");
+                throw new InvalidArgumentException("groupBy(): `$field` has float values, convert them to strings first");
             }
             $values[$key][] = $row; // PHP keys natively: bools as 1/0, numeric strings as ints
         }
@@ -1127,8 +1124,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
                 }
                 $key = $row[$indexKey] ?? '';
                 if (is_float($key)) {
-                    $h = self::h(...); // SECURITY: field names are data - handlers often echo exception messages into pages
-                    throw new InvalidArgumentException("column(): `{$h($indexKey)}` has float values, convert them to strings first");
+                    throw new InvalidArgumentException("column(): `$indexKey` has float values, convert them to strings first");
                 }
                 $values[$key] = $row[$columnKey]; // PHP keys natively: bools as 1/0, numeric strings as ints
             }
@@ -1273,7 +1269,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
             !$loadHandler                        => throw new RuntimeException("load(): no load handler is set. Handlers are normally provided by the database layer (ZenDB); arrays created directly don't have one."),
             !is_callable($loadHandler)           => throw new RuntimeException("Load handler is not callable"),
             $field === ''                        => throw new InvalidArgumentException("Field name is required for load() method."),
-            (bool)preg_match('/[^\w-]/', $field) => throw new InvalidArgumentException("Field name contains invalid characters: " . self::h($field)), // SECURITY: fires precisely when the name has unexpected chars
+            (bool)preg_match('/[^\w-]/', $field) => throw new InvalidArgumentException("Field name contains invalid characters: $field"),
             $this->isNested()                    => throw new RuntimeException("Cannot call load() on record set, only on a single row."),
             default                              => null,
         };
@@ -1653,23 +1649,19 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
     /**
      * Throws RuntimeException if the array is empty
      *
-     * SECURITY: The message is intentionally HTML-encoded: exception handlers often echo messages into
-     * a page, and messages often interpolate user input (e.g. ->orThrow("No results for '$keyword'")).
-     * Encoding at throw time keeps every handler safe. Handlers that want plain text (CLI, logs) can
-     * decode with:
+     * The message is plain text, the same as any exception message. Code that shows it in a
+     * page encodes it there:
      *
-     *     htmlspecialchars_decode($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5)
+     *     $rows->orThrow("No results for '$keyword'");
+     *     echo htmlspecialchars($e->getMessage());  // in the catch block that prints it
      *
-     * Pass those exact flags - the ENT_HTML401 default doesn't decode the &apos; this encoding produces.
-     *
-     * @param string $text Plain-text message; HTML-encoded automatically before output.
+     * @param string $text Plain-text message, passed to the exception unchanged
      * @return static Returns $this for method chaining if not empty
      * @throws RuntimeException If array is empty
      */
     public function orThrow(string $text): static
     {
         if (empty($this->data)) {
-            $text = self::h($text); // SECURITY: intentional encode, do not remove (see docblock)
             throw new RuntimeException($text);
         }
         return $this;
@@ -1798,28 +1790,29 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
         }
         $caller = self::getExternalCaller();
 
-        // SECURITY: the key can be user input (e.g. ->{$_GET['sort']}) and the warning echoes
-        // into the page, so encode it. The trigger_error() copy gets the same encoded key.
-        // No ' or " before the key: if the template is in the middle of a quoted attribute,
-        // a quote here ends it and the key text becomes new attributes. Backticks are safe.
-        $keyDisplay       = self::h($key);
-        $keyOrEmptyQuotes = $keyDisplay === "" ? "''" : $keyDisplay; // Show empty quotes for empty string keys
-
-        $warning = $isOffset
-            ? "$keyOrEmptyQuotes is undefined in {$caller['file']}:{$caller['line']}\n"
-            : "{$caller['function']}(): `$keyDisplay` doesn't exist\n";
+        // The first line names the key, so it's built for each copy: HTML-encoded for the echo, as is
+        // for trigger_error(). No ' or " before the key: if the template is in the middle of a quoted
+        // attribute, a quote here ends it and the key text becomes new attributes. Backticks are safe.
+        $firstLine = fn(string $keyText): string => match (true) {
+            !$isOffset      => "{$caller['function']}(): `$keyText` doesn't exist\n",
+            $keyText === '' => "'' is undefined in {$caller['file']}:{$caller['line']}\n", // Show empty quotes for empty string keys
+            default         => "$keyText is undefined in {$caller['file']}:{$caller['line']}\n",
+        };
+        $details = '';
 
         // Catch if user tried to call a method in a double-quoted string without braces
         if (is_string($key) && method_exists($this, $key)) { // Catch cases such as "Nums: $users->pluck('num')->implode(',')->value();" which are missing braces
-            $warning .= "\n" . 'In double-quoted strings, use "$var->property" for properties, but wrap methods in braces like "{$var->method()}"' . "\n";
+            $details .= "\n" . 'In double-quoted strings, use "$var->property" for properties, but wrap methods in braces like "{$var->method()}"' . "\n";
         }
         if (!$isOffset) {
-            $warning .= self::occurredInFile(true);
+            $details .= self::occurredInFile(true);
         }
 
-        // Emulate PHP warning: echo it, and hand it to any error handler the site has set
-        echo "\nWarning: $warning\n";                  // Output with echo so PHP doesn't add the filename and line number of this function on the end
-        @trigger_error($warning, E_USER_WARNING);      // The @ mutes PHP's own display and logging, so only a set_error_handler() sees this
+        // Emulate PHP warning: echo it, and hand it to any error handler the site has set.
+        // SECURITY: the key can be user input (e.g. ->{$_GET['sort']}), so the echoed copy has it
+        // HTML-encoded. Don't remove. The trigger_error() copy is plain text.
+        echo "\nWarning: {$firstLine(self::h($key))}$details\n";             // Output with echo so PHP doesn't add the filename and line number of this function on the end
+        @trigger_error($firstLine((string)$key) . $details, E_USER_WARNING); // The @ mutes PHP's own display and logging, so only a set_error_handler() sees this
     }
 
     /**
@@ -1964,8 +1957,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
                 $value = json_decode(json_encode($value, JSON_INVALID_UTF8_SUBSTITUTE));
             }
             if (array_key_exists($key, $data)) { // original keys were unique, so a repeat means substitution collapsed two keys
-                $h = self::h(...); // SECURITY: keys are data - handlers often echo exception messages into pages
-                throw new RuntimeException("jsonSerialize(): key `{$h($key)}` appears twice after malformed UTF-8 bytes were replaced with \u{FFFD}, which would silently drop a record. Fix the key encoding before calling json_encode().");
+                throw new RuntimeException("jsonSerialize(): key `$key` appears twice after malformed UTF-8 bytes were replaced with \u{FFFD}, which would silently drop a record. Fix the key encoding before calling json_encode().");
             }
             $data[$key] = $value;
         }

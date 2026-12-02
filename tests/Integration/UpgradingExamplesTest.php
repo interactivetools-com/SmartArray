@@ -11,6 +11,7 @@ use Itools\SmartArray\Tests\Support\SmartArrayTestCase;
 use Itools\SmartString\SmartString;
 use Error;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Every checkable claim in UPGRADING.md, run against the current code.
@@ -36,7 +37,7 @@ use InvalidArgumentException;
  */
 class UpgradingExamplesTest extends SmartArrayTestCase
 {
-    //region v3.0.0: Boolean argument to new()
+    //region v3.0.1: Boolean argument to new()
 
     /** UPGRADING "Boolean argument to new()" - the contradicting boolean throws and names the fix. */
     public function testContradictingBooleanOnNewThrowsAndNamesTheReplacement(): void
@@ -68,7 +69,7 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: Removed methods
+    //region v3.0.1: Removed methods
 
     /** UPGRADING "Removed methods" - usingSmartStrings() is gone; the class is the mode. */
     public function testUsingSmartStringsIsRemovedAndTheClassAnswersInstead(): void
@@ -99,7 +100,7 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: sortBy() parameter rename
+    //region v3.0.1: sortBy() parameter rename
 
     /** UPGRADING "sortBy() parameter renamed" - the old named argument fails, the new one sorts. */
     public function testSortByTakesFlagsNotType(): void
@@ -114,7 +115,7 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: stored NULL reads as missing
+    //region v3.0.1: stored NULL reads as missing
 
     /** UPGRADING "stored NULL reads as missing" - the three checks on a stored null, in HTML mode. */
     public function testStoredNullReadsAsMissingToIssetEmptyAndNullCoalescing(): void
@@ -156,7 +157,7 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: matching rules
+    //region v3.0.1: matching rules
 
     /** UPGRADING "Matching rules" - numbers still match numeric strings. */
     public function testNumbersStillMatchNumericStrings(): void
@@ -191,7 +192,7 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: throwing cases
+    //region v3.0.1: throwing cases
 
     /** UPGRADING "Float key values throw" - the float-key error, message included. */
     public function testFloatKeyValuesThrowWithTheDocumentedMessage(): void
@@ -203,7 +204,7 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: row-only methods ignore non-row elements
+    //region v3.0.1: row-only methods ignore non-row elements
 
     /** UPGRADING "Row-only methods ignore non-row elements" - the canonical example: rows filter and index, the scalar is ignored. */
     public function testRowOnlyMethodsIgnoreNonRowElements(): void
@@ -234,7 +235,23 @@ class UpgradingExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
-    //region v3.0.0: silent changes
+    //region v3.0.1: messages are plain text
+
+    /** UPGRADING "Exception and warning messages are plain text" - orThrow() text reaches getMessage() as given. */
+    public function testOrThrowMessageIsThePlainText(): void
+    {
+        $message = '';
+        try {
+            SmartArrayHtml::new([])->orThrow("No results for 'O'Brien & <b>co</b>'");
+        } catch (RuntimeException $e) {
+            $message = $e->getMessage();
+        }
+
+        $this->assertSame("No results for 'O'Brien & <b>co</b>'", $message);
+    }
+
+    //endregion
+    //region v3.0.1: silent changes
 
     /** UPGRADING "Silent changes" - print_r shows the data only, no injected pseudo-entries. */
     public function testPrintRShowsOnlyTheArrayData(): void

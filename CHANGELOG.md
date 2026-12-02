@@ -4,7 +4,7 @@
 > per version - tagged releases roll up every change since the previous tag.
 > Versions bundled with CMS Builder are marked on their sections.
 
-## [3.0.0] - 2026-10-16
+## [3.0.1] - 2026-12-01
 
 > **Bundled with CMS Builder v4.0.0**
 
@@ -84,6 +84,9 @@ the replacement.
 - **`SmartArray::new($data, true)` throws** - the `true` was silently
   ignored, so you got raw values when you asked for HTML-safe ones. See
   [UPGRADING.md](UPGRADING.md)
+- **Exception, warning and deprecation messages are plain text** - keys,
+  field names and `orThrow()` text appear as given, not HTML-encoded, so
+  encode a message where you print it. See [UPGRADING.md](UPGRADING.md)
 - **Missing fields chain cleanly** - `$row->missing->trim()->implode(', ')`
   works instead of throwing, and still outputs `""`
 - **Missing-key warnings only fire on rows from a result set**, where a

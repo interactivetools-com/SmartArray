@@ -18,9 +18,9 @@ Full lists of what changed per release: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## v3.0.0
+## v3.0.1
 
-*Follow this section when upgrading from SmartArray before v3.0.0
+*Follow this section when upgrading from SmartArray before v3.0.1
 (or CMS Builder before 4.0.0). Requires PHP 8.1+ and SmartString 3.0+;
 Composer installs it automatically unless your composer.json pins
 `itools/smartstring` lower.*
@@ -155,6 +155,26 @@ Composer installs it automatically unless your composer.json pins
 > hand-built arrays that mix scalars and rows: `sortBy()`, `indexBy()`,
 > `groupBy()`, and `column()` used to keep the scalars and now leave them
 > out.
+
+### Exception and warning messages are plain text
+
+> Exception, warning and deprecation messages hold keys, field names and your
+> `orThrow()` text as given, not HTML-encoded. Code that prints a message into
+> a page encodes it there:
+>
+> ```php
+> echo $e->getMessage();                    // before
+> echo htmlspecialchars($e->getMessage());  // after
+> ```
+>
+> What SmartArray prints itself is still encoded: the `orDie()` and `or404()`
+> text, and the key in echoed warnings and deprecation notices.
+>
+> Fix:
+>
+> - Encode each message your templates or error handlers print into HTML
+>
+> Search: `getMessage()` and `set_error_handler`
 
 ### Silent changes
 

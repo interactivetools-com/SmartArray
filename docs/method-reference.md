@@ -146,8 +146,9 @@ string (a SmartString in HTML mode, so it still encodes on output).*
 ### [Requiring Results](displaying-fields.md#requiring-data-the-guards)
 
 *Use these when a record must exist. They stop the page when the collection
-is empty and otherwise return it unchanged, so they chain inline. Messages
-HTML-encode automatically, so interpolated user input is safe.*
+is empty and otherwise return it unchanged, so they chain inline. The text
+`or404()` and `orDie()` print is HTML-encoded, so interpolated user input is
+safe; an `orThrow()` message is plain text, so encode it where you print it.*
 
 | Method                  | Description                                                                    |
 |-------------------------|--------------------------------------------------------------------------------|

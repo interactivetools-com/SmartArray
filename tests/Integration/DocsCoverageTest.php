@@ -48,6 +48,9 @@ final class DocsCoverageTest extends SmartArrayTestCase
      */
     private const PLACEHOLDER_METHOD_NAMES = ['method'];
 
+    /** Methods of PHP's own classes that examples call, such as $e->getMessage() on a caught exception. */
+    private const PHP_CLASS_METHOD_NAMES = ['getMessage'];
+
     /** Classes whose own public methods make up the documented surface. */
     private const API_CLASSES = [SmartArrayBase::class, SmartArray::class, SmartArrayHtml::class];
 
@@ -151,7 +154,7 @@ final class DocsCoverageTest extends SmartArrayTestCase
         $text = self::readDoc($path);
         preg_match_all('/->([a-zA-Z_][a-zA-Z0-9_]*)\(/', $text, $matches);
 
-        $callable = array_merge(self::callableMethodNames(), self::PLACEHOLDER_METHOD_NAMES);
+        $callable = array_merge(self::callableMethodNames(), self::PLACEHOLDER_METHOD_NAMES, self::PHP_CLASS_METHOD_NAMES);
         $unknown  = [];
         foreach (array_unique($matches[1]) as $name) {
             if (!in_array($name, $callable, true)) {

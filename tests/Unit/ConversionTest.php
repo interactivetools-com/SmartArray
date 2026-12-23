@@ -510,5 +510,19 @@ class ConversionTest extends SmartArrayTestCase
         $sa->jsonSerialize();
     }
 
+    #[DataProvider('modeProvider')]
+    public function testJsonSerializeTurnsInfAndNanIntoNull(string $class): void
+    {
+        // JSON has no way to write these, and json_encode() returns false for the
+        // whole array if it finds one. Only the bad value is lost, not the rest.
+        $sa = $class::new(['price' => 1.5, 'inf' => INF, 'negative' => -INF, 'nan' => NAN, 'name' => 'Amy']);
+
+        $this->assertSame('{"price":1.5,"inf":null,"negative":null,"nan":null,"name":"Amy"}', json_encode($sa));
+        $this->assertSame(INF, $sa->toArray()['inf'], 'the stored value is not modified');
+
+        $nested = $class::new([['store' => 'A', 'distance' => 2.5], ['store' => 'B', 'distance' => NAN]]);
+        $this->assertSame('[{"store":"A","distance":2.5},{"store":"B","distance":null}]', json_encode($nested), 'one bad row keeps the others');
+    }
+
     //endregion
 }

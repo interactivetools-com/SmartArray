@@ -9,7 +9,7 @@ use ArrayAccess, ArrayIterator, IteratorAggregate, Iterator, Countable, JsonSeri
 use Itools\SmartString\SmartString;
 
 // import built-ins so calls resolve at compile time instead of per-call lookups; NamespacedCallsTest keeps this list exact
-use function addcslashes, array_column, array_filter, array_key_exists, array_key_first, array_key_last, array_keys, array_map, array_merge, array_multisort, array_slice, array_unique, array_values, basename, count, debug_backtrace, func_num_args, get_debug_type, header, headers_sent, http_response_code, implode, is_array, is_bool, is_callable, is_float, is_int, is_null, is_object, is_scalar, is_string, json_decode, json_encode, max, method_exists, ob_end_clean, preg_match, preg_replace, rtrim, sort, spl_object_id, sprintf, str_contains, str_pad, str_repeat, strlen, trigger_error, trim, var_export;
+use function addcslashes, array_column, array_filter, array_key_exists, array_key_first, array_key_last, array_keys, array_map, array_merge, array_multisort, array_slice, array_unique, array_values, basename, count, debug_backtrace, func_num_args, get_debug_type, header, headers_sent, http_response_code, implode, is_array, is_bool, is_callable, is_finite, is_float, is_int, is_null, is_object, is_scalar, is_string, json_decode, json_encode, max, method_exists, ob_end_clean, preg_match, preg_replace, rtrim, sort, spl_object_id, sprintf, str_contains, str_pad, str_repeat, strlen, trigger_error, trim, var_export;
 use const ARRAY_FILTER_USE_BOTH, DEBUG_BACKTRACE_IGNORE_ARGS, E_USER_WARNING, JSON_INVALID_UTF8_SUBSTITUTE, SORT_ASC, SORT_DESC, SORT_REGULAR;
 
 /**
@@ -1928,6 +1928,9 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
      * descends into them. If substitution makes two keys identical, throws instead of silently
      * dropping a record.
      *
+     * INF and NAN become null, as in SmartString and JavaScript's JSON.stringify(): JSON has no
+     * way to write them, and json_encode() returns false for the whole array if it finds one.
+     *
      * @return array The internal data array.
      * @throws RuntimeException If key substitution makes two keys identical
      */
@@ -1938,7 +1941,8 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
         $isClean = true;
         foreach ($this->data as $key => $value) {
             if ((is_string($key) && preg_match('//u', $key) !== 1) ||       // isMalformed: ~5x faster than mb_check_encoding()
-                (is_string($value) && preg_match('//u', $value) !== 1)) {
+                (is_string($value) && preg_match('//u', $value) !== 1) ||
+                (is_float($value) && !is_finite($value))) {
                 $isClean = false;
                 break;
             }
@@ -1947,7 +1951,7 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
             return $this->data;
         }
 
-        // Malformed UTF-8 found: rebuild, keeping key order
+        // Malformed UTF-8, INF or NAN found: rebuild, keeping key order
         $data = [];
         foreach ($this->data as $key => $value) {
             if (is_string($key) && preg_match('//u', $key) !== 1) {
@@ -1955,6 +1959,9 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
             }
             if (is_string($value) && preg_match('//u', $value) !== 1) {
                 $value = json_decode(json_encode($value, JSON_INVALID_UTF8_SUBSTITUTE));
+            }
+            elseif (is_float($value) && !is_finite($value)) {
+                $value = null;
             }
             if (array_key_exists($key, $data)) { // original keys were unique, so a repeat means substitution collapsed two keys
                 throw new RuntimeException("jsonSerialize(): key `$key` appears twice after malformed UTF-8 bytes were replaced with \u{FFFD}, which would silently drop a record. Fix the key encoding before calling json_encode().");

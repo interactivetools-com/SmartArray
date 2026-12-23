@@ -158,7 +158,8 @@ collection, result set or not, with the format
 ``funcName(): `field` doesn't exist`` (caller's file:line appended).
 
 SmartNull behavior: `echo` → `""`; `value()` → null; `count()` → 0;
-`foreach` iterates zero times; `toArray()` → `[]`; `json_encode()` → null;
+`foreach` iterates zero times; `toArray()` → `[]`; `json_encode()` and
+`jsonEncode()` → `null`;
 SmartArray methods return empty results; SmartString methods (HTML mode)
 behave as on null, except transforms return the same SmartNull (chain stays
 missing, accepts value or collection endings) and `map()` skips its callback
@@ -187,12 +188,42 @@ It carries the source's mysqli metadata and load handler.
 | `asHtml(): SmartArrayHtml`                        | Collection in HTML mode; same object if already HTML, else a new collection (original unchanged). Rows keep position metadata |
 | `asRaw(): SmartArray`                             | Collection in raw mode; same object if already raw                                                                           |
 | `toArray(): array`                                | Plain nested PHP array, original values, both modes                                                                          |
+| `jsonEncode(): string`                            | JSON safe to print inside a `<script>` block: original values, both modes, same output as SmartString's `jsonEncode()`. Empty → `[]` |
 | `SmartArray::getRawValue(mixed $value)` (static)  | SmartString → value, SmartArray → array, SmartNull → null, scalar/null/array pass through (arrays unwrapped recursively); other objects throw `InvalidArgumentException` |
 
+```php
+echo "<script>let names = {$cities->column('name')->jsonEncode()};</script>";
+// <script>let names = ["Vancouver","Victoria","Montr\u00e9al"];</script>
+```
+
+- **JSON array or object** (`jsonEncode()` and `json_encode()` alike): keys
+  0, 1, 2 with no gaps give an array, anything else gives an object.
+  `where()`, `whereNot()`, `whereInList()`, `filter()`, `unique()`, and
+  `map()` keep the original keys, so end a chain that removes elements with
+  `->values()`. Add it even when test output is already an array: removing
+  only the last elements leaves no gap, so the result depends on the data.
+  `column()`, `sort()`, and `sortBy()` renumber.
+
+  ```php
+  $cities->column('province')->unique()->jsonEncode();            // {"0":"BC","2":"QC"} (object: key 1 is gone)
+  $cities->column('province')->unique()->values()->jsonEncode();  // ["BC","QC"]
+  $cities->where('active', 1)->values()->jsonEncode();            // array of rows
+  $cities->where('active', 1)->sortBy('name')->jsonEncode();      // array of rows
+  $cities->column('name', 'num')->jsonEncode();                   // {"7":"Vancouver","5":"Victoria","3":"Montr\u00e9al"}
+  $cities->first()->jsonEncode();                                 // {"num":7,"name":"Vancouver","province":"BC","active":1}
+  ```
+
+- JavaScript loops number keys in ascending order, so an object keyed by ID
+  loses the sort order; send rows when order matters. Printed JSON is
+  visible in the page source: `map()` rows to the fields the script needs.
+- In a double-quoted HTML attribute, wrap it:
+  `data-cities="<?= htmlspecialchars($cities->jsonEncode()) ?>"`.
 - `json_encode($collection)` (JsonSerializable) emits RAW original values
-  in both modes (JSON is a data format; HTML encoding is output-only).
-  Malformed UTF-8 in keys or values becomes � (U+FFFD) instead of
-  returning false.
+  in both modes (JSON is a data format; HTML encoding is output-only). Use
+  it for API and AJAX responses; it leaves `'` `<` `>` `&` unescaped, so
+  use `jsonEncode()` in a `<script>` block.
+- In both, malformed UTF-8 in keys or values becomes � (U+FFFD), and INF
+  and NAN become `null`.
 - `(array)$collection` exposes internal object properties (PHP has no cast
   hook) - never use it; use `toArray()`. Spread `[...$collection]` works
   for flat lists (top level only) but keeps element mode: SmartString
@@ -421,7 +452,8 @@ installs).
 - Braces stringify SmartString keys HTML-encoded: `$map->{$field}` misses
   on text with `'`/`&`; use `$map->{$field->value()}`. Numeric ids are safe.
 - `(array)$collection` returns internal object data; use `toArray()`.
-- `filter()` keeps keys; `json_encode()` of a gapped array is an object,
+- `where()`, `whereNot()`, `whereInList()`, `filter()`, and `unique()` keep
+  keys; `jsonEncode()` and `json_encode()` of a gapped array give an object,
   not an array - chain `values()`.
 - Collection guards fire on EMPTY collections; SmartString field guards
   fire on missing VALUES. `$row->or404()` (row) vs `$row->num->or404()`

@@ -446,6 +446,73 @@ class DocsExamplesTest extends SmartArrayTestCase
     }
 
     //endregion
+    //region Outputting HTML: Passing Data to JavaScript: jsonEncode()
+
+    private static function outputtingCities(): SmartArrayHtml
+    {
+        return SmartArrayHtml::new([
+            ['num' => 7, 'name' => 'Vancouver', 'province' => 'BC', 'active' => 1],
+            ['num' => 5, 'name' => 'Victoria',  'province' => 'BC', 'active' => 0],
+            ['num' => 3, 'name' => 'Montréal',  'province' => 'QC', 'active' => 1],
+        ]);
+    }
+
+    public function testOutputtingJsonEncodePrintsInsideScriptBlock(): void
+    {
+        $cities  = self::outputtingCities();
+        $options = $cities->map(fn($c) => ['id' => $c['num'], 'text' => $c['name']]);
+
+        $this->assertSame(
+            '<script>let names = ["Vancouver","Victoria","Montr\u00e9al"];</script>',
+            "<script>let names = {$cities->column('name')->jsonEncode()};</script>",
+        );
+        $this->assertSame(
+            '<script>let options = [{"id":7,"text":"Vancouver"},{"id":5,"text":"Victoria"},{"id":3,"text":"Montr\u00e9al"}];</script>',
+            "<script>let options = {$options->jsonEncode()};</script>",
+        );
+    }
+
+    public function testOutputtingJsonEncodeNeedsValuesAfterRemovingElements(): void
+    {
+        $provinces = self::outputtingCities()->column('province')->unique();
+
+        $this->assertSame('{"0":"BC","2":"QC"}', $provinces->jsonEncode(), 'key 1 is gone, so it is an object');
+        $this->assertSame('["BC","QC"]', $provinces->values()->jsonEncode());
+    }
+
+    /**
+     * The chain table, whose rows also appear in the jsonEncode() docblock and ai-reference.md.
+     */
+    public function testOutputtingJsonEncodeChainTable(): void
+    {
+        $cities    = self::outputtingCities();
+        $vancouver = '{"num":7,"name":"Vancouver","province":"BC","active":1}';
+        $victoria  = '{"num":5,"name":"Victoria","province":"BC","active":0}';
+        $montreal  = '{"num":3,"name":"Montr\u00e9al","province":"QC","active":1}';
+
+        $this->assertSame('["BC","QC"]', $cities->column('province')->unique()->sort()->jsonEncode());
+        $this->assertSame("[$vancouver,$montreal]", $cities->where('active', 1)->values()->jsonEncode());
+        $this->assertSame("[$montreal,$vancouver]", $cities->where('active', 1)->sortBy('name')->jsonEncode());
+        $this->assertSame('{"7":"Vancouver","5":"Victoria","3":"Montr\u00e9al"}', $cities->column('name', 'num')->jsonEncode());
+        $this->assertSame("{\"BC\":[$vancouver,$victoria],\"QC\":[$montreal]}", $cities->groupBy('province')->jsonEncode());
+        $this->assertSame($vancouver, $cities->first()->jsonEncode());
+
+        // Without values(), every method that removes rows leaves an object
+        $gapped = "{\"0\":$vancouver,\"2\":$montreal}";
+        $this->assertSame($gapped, $cities->where('active', 1)->jsonEncode());
+        $this->assertSame($gapped, $cities->whereNot('active', 0)->jsonEncode());
+        $this->assertSame($gapped, $cities->whereInList('active', '1')->jsonEncode());
+        $this->assertSame($gapped, $cities->filter(fn($c) => $c['active'] === 1)->jsonEncode());
+    }
+
+    public function testOutputtingJsonEncodeInDoubleQuotedAttribute(): void
+    {
+        $html = '<div data-cities="' . htmlspecialchars(self::outputtingCities()->column('province')->jsonEncode()) . '">';
+
+        $this->assertSame('<div data-cities="[&quot;BC&quot;,&quot;BC&quot;,&quot;QC&quot;]">', $html);
+    }
+
+    //endregion
     //region Outputting HTML: Loop Layout
 
     public function testOutputtingHtmlIsLastPlacesSeparatorsBetweenItems(): void
@@ -1218,6 +1285,8 @@ class DocsExamplesTest extends SmartArrayTestCase
 
         $this->assertSame('{"1":"Ottawa"}', json_encode($cities->filter(fn($c) => $c !== 'Vancouver')));
         $this->assertSame('["Ottawa"]', json_encode($cities->filter(fn($c) => $c !== 'Vancouver')->values()));
+        $this->assertSame('{"1":"Ottawa"}', $cities->filter(fn($c) => $c !== 'Vancouver')->jsonEncode());
+        $this->assertSame('["Ottawa"]', $cities->filter(fn($c) => $c !== 'Vancouver')->values()->jsonEncode());
     }
 
     //endregion

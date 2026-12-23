@@ -114,7 +114,8 @@ echo $labels->implode(', ');  // Alice Munro (Wingham), Bob Gibson (Toronto), Ca
 Two small helpers round out the set: `keys()` returns the keys as a
 collection (they encode on output, which is how you display keys safely),
 and `values()` drops the keys and renumbers from 0, which fixes the
-key-gaps that `filter()` leaves when you need a clean list:
+key-gaps that `where()`, `filter()`, and `unique()` leave when you need a
+clean list:
 
 ```php
 echo $authorsById->keys()->implode(', ');  // 7, 12, 15

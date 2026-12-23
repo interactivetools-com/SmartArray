@@ -1161,16 +1161,28 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
     /**
      * Returns the array as JSON that's safe to print inside a <script> block.
      *
-     * Each value encodes exactly as SmartString's jsonEncode() does: `"` `'` `<` `>` `&` and
-     * every non-ASCII character become \uXXXX, bad UTF-8 bytes become � (U+FFFD), and INF and
-     * NAN become null. Values are the originals, not HTML-encoded, in both modes.
-     *
-     *     $cities = DB::select('cities');
+     *     $cities = DB::select('cities');  // Vancouver BC, Victoria BC, Montréal QC
      *     echo "<script>let names = {$cities->column('name')->jsonEncode()};</script>";
-     *     // <script>let names = ["Vancouver","Montr\u00e9al"];</script>
+     *     // <script>let names = ["Vancouver","Victoria","Montr\u00e9al"];</script>  JavaScript reads \u00e9 as é
      *
-     * - An empty array returns `[]`
-     * - Keys with gaps, as where(), filter() and unique() leave them, make a JSON object: chain ->values() first for a list
+     * JSON array or object: keys 0, 1, 2 with no gaps give an array, anything else gives an
+     * object, the same as json_encode(). where(), whereNot(), whereInList(), filter() and
+     * unique() keep the original keys, so end those chains with ->values() to get an array.
+     * Add it even if the output already looks right: removing only the last rows leaves no gap,
+     * so the same code can give an array one day and an object the next.
+     *
+     *     ->column('province')->unique()            →  {"0":"BC","2":"QC"}               // key 1 is gone, so it's an object
+     *     ->column('province')->unique()->values()  →  ["BC","QC"]
+     *     ->where('active', 1)->values()            →  [{"num":7,...},{"num":3,...}]
+     *     ->where('active', 1)->sortBy('name')      →  [{"num":3,...},{"num":7,...}]     // sortBy(), sort() and column() renumber
+     *     ->column('name', 'num')                   →  {"7":"Vancouver","5":"Victoria",...}
+     *     ->groupBy('province')                     →  {"BC":[{...},{...}],"QC":[{...}]}
+     *     ->first()                                 →  {"num":7,"name":"Vancouver",...}
+     *
+     * - An empty array returns `[]`, and first() on an empty array returns `null`
+     * - Values are the originals, not HTML-encoded, and encode exactly as SmartString's jsonEncode()
+     *   does: `"` `'` `<` `>` `&` and every non-ASCII character become \uXXXX, bad UTF-8 bytes
+     *   become � (U+FFFD), and INF and NAN become null
      * - In a double-quoted HTML attribute, wrap it in htmlspecialchars(): JSON has its own `"` characters
      *
      * @return string JSON in plain ASCII, valid as a JavaScript expression

@@ -10,6 +10,7 @@ Contents:
 - [How Auto-Encoding Works](#how-auto-encoding-works)
 - [Where Encoding Ends](#where-encoding-ends)
 - [Trusted HTML: rawHtml()](#trusted-html-rawhtml)
+- [Passing Data to JavaScript: jsonEncode()](#passing-data-to-javascript-jsonencode)
 - [Loop Layout: isFirst(), isLast(), position()](#loop-layout-isfirst-islast-position)
 - [Keys Are Never Encoded](#keys-are-never-encoded)
 
@@ -41,8 +42,9 @@ values. A few contexts need more than encoding:
 - **User-supplied link URLs**: encoding doesn't stop a stored
   `javascript:alert(1)` from running as an href; check the scheme before
   outputting a URL that came from user input.
-- **Inside `<script>` blocks**: use `jsonEncode()` to pass values to
-  JavaScript; encoded text is not valid JS.
+- **Inside `<script>` blocks**: use
+  [`jsonEncode()`](#passing-data-to-javascript-jsonencode) to pass a field
+  or a whole collection to JavaScript; encoded text is not valid JS.
 - **URL query strings**: use `urlEncode()` so `&` and `=` inside values
   don't split parameters.
 
@@ -62,10 +64,71 @@ echo $article->body->rawHtml();  // <p>Use <b>bold</b> for emphasis.</p>
 Use it for content you trust, like your own CMS's editor fields; visitor
 input stays on the default encoded path.
 
-More output helpers (`nl2br()`, `appendHtml()`, `wrapHtml()`,
-`urlEncode()`, `jsonEncode()`) are on SmartString's
+More output helpers for single fields (`nl2br()`, `appendHtml()`,
+`wrapHtml()`, `urlEncode()`, `jsonEncode()`) are on SmartString's
 [Encoding and HTML](https://github.com/interactivetools-com/SmartString/blob/main/docs/encoding-and-html.md)
 page.
+
+## Passing Data to JavaScript: jsonEncode()
+
+`jsonEncode()` returns a whole collection as JSON that's safe to print
+inside a `<script>` block:
+
+```php
+$cities = SmartArrayHtml::new([
+    ['num' => 7, 'name' => 'Vancouver', 'province' => 'BC', 'active' => 1],
+    ['num' => 5, 'name' => 'Victoria',  'province' => 'BC', 'active' => 0],
+    ['num' => 3, 'name' => 'Montréal',  'province' => 'QC', 'active' => 1],
+]);
+
+echo "<script>let names = {$cities->column('name')->jsonEncode()};</script>";
+// <script>let names = ["Vancouver","Victoria","Montr\u00e9al"];</script>
+```
+
+JavaScript reads `\u00e9` as é, so the name still displays as Montréal.
+
+The keys decide whether you get a JSON array or an object, the same as with
+PHP's `json_encode()`. Keys that run 0, 1, 2 with no gaps give an array, and
+anything else gives an object. Removing values leaves gaps in the keys, so
+chain `values()` to renumber them:
+
+```php
+$provinces = $cities->column('province')->unique();
+
+echo $provinces->jsonEncode();            // {"0":"BC","2":"QC"} (an object, because key 1 is gone)
+echo $provinces->values()->jsonEncode();  // ["BC","QC"]
+```
+
+The same applies to `where()`, `whereNot()`, `whereInList()`, and `filter()`.
+Add `values()` even when the output already looks right: removing only the
+last rows leaves no gap, so the same code can give an array one day and an
+object the next. A chain that ends in `column()`, `sort()`, or `sortBy()`
+doesn't need it, because those renumber.
+
+These chains cover most pages. Add `->jsonEncode()` to the end of each one.
+
+| You want              | Chain                                    | JSON                                 |
+|-----------------------|------------------------------------------|--------------------------------------|
+| A list of values      | `->column('name')`                       | `["Vancouver","Victoria",…]`         |
+| Unique values, sorted | `->column('province')->unique()->sort()` | `["BC","QC"]`                        |
+| Matching rows         | `->where('active', 1)->values()`         | `[{"num":7,…},{"num":3,…}]`          |
+| Matching rows, sorted | `->where('active', 1)->sortBy('name')`   | `[{"num":3,…},{"num":7,…}]`          |
+| Names by ID           | `->column('name', 'num')`                | `{"7":"Vancouver","5":"Victoria",…}` |
+| Rows by province      | `->groupBy('province')`                  | `{"BC":[{…},{…}],"QC":[{…}]}`        |
+| One row               | `->first()`                              | `{"num":7,"name":"Vancouver",…}`     |
+
+JavaScript loops number keys from lowest to highest, so when the order
+matters, send rows instead of names by ID.
+
+Visitors can read everything you print in the page source, so use `map()` to
+send only the fields the script needs:
+
+```php
+$options = $cities->map(fn($c) => ['id' => $c['num'], 'text' => $c['name']]);
+
+echo "<script>let options = {$options->jsonEncode()};</script>";
+// <script>let options = [{"id":7,"text":"Vancouver"},{"id":5,"text":"Victoria"},{"id":3,"text":"Montr\u00e9al"}];</script>
+```
 
 ## Loop Layout: isFirst(), isLast(), position()
 

@@ -114,9 +114,14 @@ $flat = [...$cities];         // spread works for flat lists but keeps element m
 
 ### json_encode() returns an object instead of an array
 
-Filtering keeps original keys, like PHP's `array_filter()`, and JSON
-turns any array with key gaps into an object. Chain `values()` to
-renumber first:
+Filtering with `where()`, `filter()`, or `unique()` keeps the original keys,
+like PHP's `array_filter()`, and JSON turns any array with key gaps into an
+object. The browser console then shows an error such as
+`TypeError: rows.forEach is not a function`. Removing only the last rows
+leaves no gap, so the error can come and go with the data. Chain `values()`
+to renumber first, for `json_encode()` and
+[`jsonEncode()`](outputting-html.md#passing-data-to-javascript-jsonencode)
+alike:
 
 ```php
 $cities = SmartArrayHtml::new(['Vancouver', 'Ottawa']);

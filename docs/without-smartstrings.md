@@ -69,6 +69,10 @@ header('Content-Type: application/json');
 echo json_encode($products->column('sku'));  // ["A100","B200"]
 ```
 
+To print data inside a `<script>` block, use
+[`jsonEncode()`](outputting-html.md#passing-data-to-javascript-jsonencode)
+instead. It also escapes the characters that can break a script.
+
 For everything else (CSV writers, sessions, code that expects arrays),
 `toArray()` returns a plain nested array with the original values:
 

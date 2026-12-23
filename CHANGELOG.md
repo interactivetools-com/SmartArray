@@ -4,6 +4,22 @@
 > per version - tagged releases roll up every change since the previous tag.
 > Versions bundled with CMS Builder are marked on their sections.
 
+## [3.1.0] - 2026-12-23
+
+> **Bundled with CMS Builder v4.1.0**
+
+### Added
+
+- **`jsonEncode()`** - returns a collection as JSON that's safe to print
+  inside a `<script>` block, with the same output as SmartString's:
+  `$cities->column('name')->jsonEncode()`. After `where()`, `filter()`, or
+  `unique()`, chain `->values()` first to get an array instead of an object
+
+### Fixed
+
+- **`json_encode()` handles INF and NAN** - the value becomes `null`, as in
+  SmartString, and the rest of the data is kept. It returned false before
+
 ## [3.0.1] - 2026-12-01
 
 > **Bundled with CMS Builder v4.0.0**

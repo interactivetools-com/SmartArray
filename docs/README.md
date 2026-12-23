@@ -13,7 +13,7 @@ other sections are standalone: open whichever matches your task.
 
 1. [Getting Started](getting-started.md) - Install, your first collection, loops, single rows, and formatting fields with SmartString methods.
 2. [Displaying Fields](displaying-fields.md) - Reading fields, fallbacks for blank values with `or()`, "no results" messages, and the guards that stop the page for required records.
-3. [Outputting HTML](outputting-html.md) - How auto-encoding works, trusted HTML with `rawHtml()`, loop layout with `isFirst()`/`isLast()`/`position()`, and the raw-keys gotcha.
+3. [Outputting HTML](outputting-html.md) - How auto-encoding works, trusted HTML with `rawHtml()`, passing data to JavaScript with `jsonEncode()`, loop layout with `isFirst()`/`isLast()`/`position()`, and the raw-keys gotcha.
 4. [Filtering and Sorting](filtering-and-sorting.md) - Narrowing loaded results with `where()`, `whereNot()`, `whereInList()`, and `filter()`, plus `sortBy()`, `sort()`, and `unique()`.
 5. [Transforming and Grouping](transforming-and-grouping.md) - Reshaping results with `column()`, `indexBy()`, `groupBy()`, `map()`, and `implode()`.
 6. [Using SmartArray Without SmartStrings](without-smartstrings.md) - Plain-value collections for JSON, CSV, email, and CLI output, converting between modes, and type hints.

@@ -43,7 +43,7 @@ return it in the same mode they were called in.
 
 ### [Creation and Conversion](getting-started.md)
 
-*These move between modes and plain arrays. Conversions return a collection
+*These move between modes, plain arrays, and JSON. Mode conversions return a collection
 in the other mode and leave the original unchanged; the original values are
 always preserved.*
 
@@ -54,6 +54,7 @@ always preserved.*
 | `->asHtml()`                      | Returns the collection in HTML mode (the same object if already HTML)                                                    |
 | `->asRaw()`                       | Returns the collection in raw mode (the same object if already raw)                                                      |
 | `->toArray()`                     | Returns a plain nested PHP array with the original values                                                                |
+| `->jsonEncode()`                  | Returns JSON for a `<script>` block; chain `->values()` first after `where()`, `filter()`, or `unique()` to get an array |
 | `SmartArray::getRawValue($value)` | Returns the original value when you don't know what you have: Smart objects convert, plain values pass through unchanged |
 
 ### [Single Elements](displaying-fields.md)

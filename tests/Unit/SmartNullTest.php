@@ -626,6 +626,16 @@ class SmartNullTest extends SmartArrayTestCase
     }
 
     #[DataProvider('modeProvider')]
+    public function testJsonEncodeMethodReturnsNullInBothModes(string $class): void
+    {
+        $smartNull = $this->smartNullFrom($class);
+
+        $this->assertSame('null', $smartNull->jsonEncode());
+        $this->assertSame('null', $smartNull->missing->jsonEncode());
+        $this->assertSame('[]', $smartNull->column('name')->jsonEncode(), 'collection methods on a missing value give an empty list');
+    }
+
+    #[DataProvider('modeProvider')]
     public function testPrintRShowsOnlyTheNullValue(string $class): void
     {
         $smartNull = $this->smartNullFrom($class);

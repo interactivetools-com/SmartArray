@@ -525,4 +525,75 @@ class ConversionTest extends SmartArrayTestCase
     }
 
     //endregion
+    //region jsonEncode()
+
+    /**
+     * Values where a difference in flags or cleanup between the two libraries would show.
+     *
+     * @return array<string, array{string|int|float|bool|null}>
+     */
+    public static function jsonParityProvider(): array
+    {
+        return self::edgeScalarProvider() + [
+            'closing script tag'   => ['</script>'],
+            'comment and script'   => ['<!--<script>'],
+            'ampersand and quotes' => ['a & "b"'],
+            'slashes'              => ['a/b\\c'],
+            'zero-width space'     => ["a\u{200B}b"],
+            'line separator'       => ["a\u{2028}b"],
+            'null byte'            => ["a\0b"],
+            'numeric string'       => ['007'],
+            'largest int'          => [PHP_INT_MAX],
+            'long float'           => [0.1 + 0.2],
+            'INF'                  => [INF],
+            '-INF'                 => [-INF],
+            'NAN'                  => [NAN],
+        ];
+    }
+
+    #[DataProvider('jsonParityProvider')]
+    public function testJsonEncodeMethodMatchesSmartString(string|int|float|bool|null $value): void
+    {
+        $valueJson = SmartString::new($value)->jsonEncode();
+
+        foreach ([SmartArray::class, SmartArrayHtml::class] as $class) {
+            $this->assertSame("[$valueJson]", $class::new([$value])->jsonEncode(), "$class flat list");
+            $this->assertSame("[{\"x\":$valueJson}]", $class::new([['x' => $value]])->jsonEncode(), "$class nested row");
+        }
+    }
+
+    #[DataProvider('modeProvider')]
+    public function testJsonEncodeMethodIsSafeInsideScriptBlock(string $class): void
+    {
+        $array = ["</script>'&" => "<!--<script>O'Brien & \"Sons\"</script>", 'city' => 'Montréal'];
+
+        $json = $class::new($array)->jsonEncode();
+
+        $this->assertSame(0, preg_match('/[<>&\']|[^\x20-\x7E]/', $json), "keys and values are plain ASCII with no < > & or ': $json");
+        $this->assertSame($array, json_decode($json, true), 'the escapes read back as the original characters');
+    }
+
+    #[DataProvider('modeProvider')]
+    public function testJsonEncodeMethodKeepsListsAsListsUntilKeysHaveGaps(string $class): void
+    {
+        $cities = $class::new(['Vancouver', '', 'Ottawa']);
+
+        $this->assertSame('["Vancouver","","Ottawa"]', $cities->jsonEncode());
+        $this->assertSame('{"0":"Vancouver","2":"Ottawa"}', $cities->filter()->jsonEncode(), 'key gaps make an object, as with json_encode()');
+        $this->assertSame('["Vancouver","Ottawa"]', $cities->filter()->values()->jsonEncode());
+        $this->assertSame('[]', $class::new([])->jsonEncode());
+    }
+
+    #[DataProvider('modeProvider')]
+    public function testJsonEncodeMethodThrowsWhenScrubbedKeysCollide(string $class): void
+    {
+        $sa = $class::new(["caf\xE9" => 1, "caf\xC0" => 2]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("key `caf\u{FFFD}` appears twice after malformed UTF-8");
+
+        $sa->jsonEncode();
+    }
+
+    //endregion
 }

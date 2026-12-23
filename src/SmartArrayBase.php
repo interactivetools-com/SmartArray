@@ -4,13 +4,13 @@ declare(strict_types=1);
 namespace Itools\SmartArray;
 
 use stdClass;
-use Throwable, Error, InvalidArgumentException, RuntimeException;
+use Throwable, Error, InvalidArgumentException, JsonException, RuntimeException;
 use ArrayAccess, ArrayIterator, IteratorAggregate, Iterator, Countable, JsonSerializable, Closure, ReflectionFunction;
 use Itools\SmartString\SmartString;
 
 // import built-ins so calls resolve at compile time instead of per-call lookups; NamespacedCallsTest keeps this list exact
 use function addcslashes, array_column, array_filter, array_key_exists, array_key_first, array_key_last, array_keys, array_map, array_merge, array_multisort, array_slice, array_unique, array_values, basename, count, debug_backtrace, func_num_args, get_debug_type, header, headers_sent, http_response_code, implode, is_array, is_bool, is_callable, is_finite, is_float, is_int, is_null, is_object, is_scalar, is_string, json_decode, json_encode, max, method_exists, ob_end_clean, preg_match, preg_replace, rtrim, sort, spl_object_id, sprintf, str_contains, str_pad, str_repeat, strlen, trigger_error, trim, var_export;
-use const ARRAY_FILTER_USE_BOTH, DEBUG_BACKTRACE_IGNORE_ARGS, E_USER_WARNING, JSON_INVALID_UTF8_SUBSTITUTE, SORT_ASC, SORT_DESC, SORT_REGULAR;
+use const ARRAY_FILTER_USE_BOTH, DEBUG_BACKTRACE_IGNORE_ARGS, E_USER_WARNING, JSON_HEX_AMP, JSON_HEX_APOS, JSON_HEX_QUOT, JSON_HEX_TAG, JSON_INVALID_UTF8_SUBSTITUTE, JSON_THROW_ON_ERROR, JSON_UNESCAPED_SLASHES, SORT_ASC, SORT_DESC, SORT_REGULAR;
 
 /**
  * SmartArrayBase - Base implementation for SmartArray and SmartArrayHtml.
@@ -1156,6 +1156,32 @@ abstract class SmartArrayBase extends stdClass implements SmartBase, ArrayAccess
         $value = implode($separator, $this->toArray()); // implode casts int/float/bool/null to string itself, same results as strval
 
         return $this->useSmartStrings ? new SmartString($value) : $value;
+    }
+
+    /**
+     * Returns the array as JSON that's safe to print inside a <script> block.
+     *
+     * Each value encodes exactly as SmartString's jsonEncode() does: `"` `'` `<` `>` `&` and
+     * every non-ASCII character become \uXXXX, bad UTF-8 bytes become � (U+FFFD), and INF and
+     * NAN become null. Values are the originals, not HTML-encoded, in both modes.
+     *
+     *     $cities = DB::select('cities');
+     *     echo "<script>let names = {$cities->column('name')->jsonEncode()};</script>";
+     *     // <script>let names = ["Vancouver","Montr\u00e9al"];</script>
+     *
+     * - An empty array returns `[]`
+     * - Keys with gaps, as where(), filter() and unique() leave them, make a JSON object: chain ->values() first for a list
+     * - In a double-quoted HTML attribute, wrap it in htmlspecialchars(): JSON has its own `"` characters
+     *
+     * @return string JSON in plain ASCII, valid as a JavaScript expression
+     * @throws RuntimeException If replacing bad UTF-8 bytes makes two keys identical
+     * @throws JsonException If the array is nested more than 512 levels deep
+     */
+    public function jsonEncode(): string
+    {
+        // Keep the flags in sync with SmartString::jsonEncode(), ConversionTest compares the output
+        $flags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
+        return json_encode($this, $flags);
     }
 
     /**

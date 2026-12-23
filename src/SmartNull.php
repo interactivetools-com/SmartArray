@@ -348,6 +348,16 @@ class SmartNull extends stdClass implements SmartBase, Iterator, ArrayAccess, Js
     }
 
     /**
+     * Returns `null` as JSON text, the same in both modes and the same as a null SmartString.
+     *
+     * Defined here because __call() would return `[]` in raw mode.
+     */
+    public function jsonEncode(): string
+    {
+        return 'null';
+    }
+
+    /**
      * Implement JsonSerializable interface
      */
     public function jsonSerialize(): ?string
